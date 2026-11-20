@@ -37,6 +37,9 @@ function createWindow() {
   mainWindow.webContents.on('will-navigate', (event, url) => {
     if (url !== mainWindow.webContents.getURL()) event.preventDefault();
   });
+  mainWindow.webContents.on('will-redirect', (event, url) => {
+    if (url !== mainWindow.webContents.getURL()) event.preventDefault();
+  });
 
   mainWindow.maximize();
   mainWindow.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));

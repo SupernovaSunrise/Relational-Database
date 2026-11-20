@@ -8,6 +8,7 @@ const MAX_SCRYPT_N = 524288;
 const MAX_SCRYPT_R = 32;
 const MAX_SCRYPT_P = 8;
 const loginFailedLog = new Map();
+const registerFailedLog = new Map();
 
 let currentUser = null;
 
@@ -94,10 +95,43 @@ function clearLoginFailures(key) {
   loginFailedLog.delete(key);
 }
 
+function senderKey(event, username) {
+  const senderId = event && event.sender ? event.sender.id : '';
+  return `${senderId}:${String(username || '').toLowerCase()}`;
+}
+
+function registrationKey(event) {
+  const senderId = event && event.sender ? event.sender.id : null;
+  return `register:${senderId === null || senderId === undefined ? '' : senderId}`;
+}
+
+function isRegisterBlocked(key) {
+  const now = Date.now() / 1000;
+  const recent = (registerFailedLog.get(key) || []).filter((t) => now - t < LOGIN_FAILED_PERIOD);
+  if (recent.length === 0) {
+    registerFailedLog.delete(key);
+  } else {
+    registerFailedLog.set(key, recent);
+  }
+  return recent.length >= LOGIN_FAILED_LIMIT;
+}
+
+function recordRegisterFailure(key) {
+  const now = Date.now() / 1000;
+  const recent = (registerFailedLog.get(key) || []).filter((t) => now - t < LOGIN_FAILED_PERIOD);
+  recent.push(now);
+  registerFailedLog.set(key, recent);
+}
+
 function registerHandler(event, payload) {
   const userCount = db.countUsers();
   const isPublic = userCount === 0;
+  const key = registrationKey(event);
+  if (isRegisterBlocked(key)) {
+    return { ok: false, error: 'Too many failed registration attempts. Please wait a few minutes and try again.' };
+  }
   if (!isPublic && (!currentUser || !currentUser.isAdmin)) {
+    recordRegisterFailure(key);
     return { ok: false, error: 'Only administrators can register new users.' };
   }
   const username = typeof payload.username === 'string' ? payload.username.trim() : '';
@@ -112,6 +146,7 @@ function registerHandler(event, payload) {
     return { ok: false, error: 'Password must be at least 8 characters.' };
   }
   if (db.getUserByUsername(username)) {
+    recordRegisterFailure(key);
     return { ok: false, error: 'Username already exists.' };
   }
   const isAdmin = userCount === 0 ? 1 : 0;
@@ -120,7 +155,8 @@ function registerHandler(event, payload) {
 }
 
 function loginHandler(event, payload) {
-  const key = event.sender.id;
+  const username = typeof payload.username === 'string' ? payload.username.trim() : '';
+  const key = senderKey(event, username);
   if (isLoginBlocked(key)) {
     return {
       ok: false,
@@ -128,7 +164,6 @@ function loginHandler(event, payload) {
       blocked: true,
     };
   }
-  const username = typeof payload.username === 'string' ? payload.username.trim() : '';
   const user = db.getUserByUsername(username);
   if (user && verifyPassword(payload.password, user.passwordHash)) {
     clearLoginFailures(key);

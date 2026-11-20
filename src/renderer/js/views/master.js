@@ -190,25 +190,25 @@
     } else {
       actionHtml = '';
       if (item.has_agreement) {
-        actionHtml += '<button type="button" class="btn" data-action="view-agreement" data-customer-id="' + item.customer_id + '">View Agreement</button> ';
+        actionHtml += '<button type="button" class="btn" data-action="view-agreement" data-customer-id="' + esc(item.customer_id) + '">View Agreement</button> ';
       }
-      actionHtml += '<button type="button" class="btn btn-danger" data-action="return" data-loan-id="' + item.loan_id + '">Return</button>';
+      actionHtml += '<button type="button" class="btn btn-danger" data-action="return" data-loan-id="' + esc(item.loan_id) + '">Return</button>';
     }
 
     var customerNameCell = item.customer_name
-      ? '<td contenteditable="true" data-table="customers" data-row-id="' + item.customer_id + '" data-field="name">' + esc(item.customer_name) + '</td>'
+      ? '<td contenteditable="true" data-table="customers" data-row-id="' + esc(item.customer_id) + '" data-field="name">' + esc(item.customer_name) + '</td>'
       : '<td></td>';
     var customerPhoneCell = item.customer_phone
-      ? '<td contenteditable="true" data-table="customers" data-row-id="' + item.customer_id + '" data-field="phone">' + esc(item.customer_phone) + '</td>'
+      ? '<td contenteditable="true" data-table="customers" data-row-id="' + esc(item.customer_id) + '" data-field="phone">' + esc(item.customer_phone) + '</td>'
       : '<td></td>';
     var checkedOutCell = item.loan_id
-      ? '<td contenteditable="true" data-table="loans" data-row-id="' + item.loan_id + '" data-field="checked_out_date">' + esc(item.checked_out_date || '') + '</td>'
+      ? '<td contenteditable="true" data-table="loans" data-row-id="' + esc(item.loan_id) + '" data-field="checked_out_date">' + esc(item.checked_out_date || '') + '</td>'
       : '<td>' + esc(item.checked_out_date || '') + '</td>';
     var dueDateCell = item.loan_id
-      ? '<td contenteditable="true" data-table="loans" data-row-id="' + item.loan_id + '" data-field="due_date">' + esc(item.due_date || '') + '</td>'
+      ? '<td contenteditable="true" data-table="loans" data-row-id="' + esc(item.loan_id) + '" data-field="due_date">' + esc(item.due_date || '') + '</td>'
       : '<td>' + esc(item.due_date || '') + '</td>';
     var extendCell = item.loan_id
-      ? '<td><button type="button" class="btn" data-action="extend" data-loan-id="' + item.loan_id + '">Extend</button></td>'
+      ? '<td><button type="button" class="btn" data-action="extend" data-loan-id="' + esc(item.loan_id) + '">Extend</button></td>'
       : '<td></td>';
 
     return '<tr class="master-row' + (status === 'overdue' ? ' overdue-row' : '') + '"' +
@@ -221,7 +221,7 @@
       ' data-customer-phone="' + esc(item.customer_phone || '') + '"' +
       ' data-checked-out-date="' + esc(item.checked_out_date || '') + '"' +
       ' data-due-date="' + esc(item.due_date || '') + '"' +
-      ' data-loan-id="' + esc(item.loan_id == null ? '' : item.loan_id) + '">' +
+      ' data-loan-id="' + esc(item.loan_id) + '">' +
       '<td class="col-actions">' + actionHtml + '</td>' +
       '<td contenteditable="true" data-table="equipment" data-row-id="' + esc(item.equipment_id) + '" data-field="equipment_id">' + esc(item.equipment_id) + '</td>' +
       '<td contenteditable="true" data-table="equipment" data-row-id="' + esc(item.equipment_id) + '" data-field="item_name">' + esc(item.item_name) + '</td>' +

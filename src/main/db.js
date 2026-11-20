@@ -41,6 +41,43 @@ function legacyDbPath() {
   return null;
 }
 
+function verifyLegacyDb(filePath) {
+  let conn = null;
+  try {
+    conn = new DatabaseSync(filePath);
+    const integrity = conn.prepare('PRAGMA integrity_check').all();
+    if (!Array.isArray(integrity) || integrity.length === 0) return false;
+    const ok = integrity.every((row) => row && String(row.integrity_check || '') === 'ok');
+    if (!ok) return false;
+    const tables = new Set(
+      conn
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
+        .all()
+        .map((row) => row.name)
+    );
+    return ['users', 'customers', 'equipment', 'loans'].every((name) => tables.has(name));
+  } catch (err) {
+    return false;
+  } finally {
+    if (conn) {
+      try {
+        conn.close();
+      } catch (err) {}
+    }
+  }
+}
+
+function cleanupPartialMigration(targetPath) {
+  try {
+    fs.rmSync(targetPath, { force: true });
+  } catch (err) {}
+  for (const suffix of ['-wal', '-shm']) {
+    try {
+      fs.rmSync(`${targetPath}${suffix}`, { force: true });
+    } catch (err) {}
+  }
+}
+
 function migrateLegacyDbIfNeeded(targetPath) {
   if (fs.existsSync(targetPath)) return false;
   const legacy = legacyDbPath();
@@ -52,6 +89,11 @@ function migrateLegacyDbIfNeeded(targetPath) {
     if (!fs.existsSync(sidecar)) continue;
     fs.copyFileSync(sidecar, `${targetPath}${suffix}`);
     log('warn', `Legacy database has a ${suffix} sidecar; copied it to preserve newest rows. Close the legacy app before first launch of the new version`);
+  }
+  if (!verifyLegacyDb(legacy)) {
+    log('warn', 'Legacy database failed integrity check; removing the copied database');
+    cleanupPartialMigration(targetPath);
+    return false;
   }
   log('info', 'Migrated legacy database into app data directory');
   return true;

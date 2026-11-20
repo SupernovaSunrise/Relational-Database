@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const db = require('../db');
 
 function buildPrintDocument(fragment) {
@@ -10,14 +11,15 @@ function buildPrintDocument(fragment) {
   } catch (err) {
     db.log('warn', `print css not found at ${cssPath}`);
   }
+  const nonce = crypto.randomBytes(16).toString('hex');
   return (
     '<!DOCTYPE html>' +
     '<html lang="en">' +
     '<head>' +
       '<meta charset="UTF-8">' +
-      '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; script-src \'none\'; img-src data:; base-uri \'none\'; form-action \'none\'">' +
+      `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'nonce-${nonce}'; script-src 'none'; img-src data:; base-uri 'none'; form-action 'none'">` +
       '<title>Print</title>' +
-      '<style>' +
+      `<style nonce="${nonce}">` +
         css +
         '@media screen{.no-print{display:none !important;}}' +
       '</style>' +
@@ -55,6 +57,9 @@ function printHandler(event, payload) {
   });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (navEvent, url) => {
+    if (url !== win.webContents.getURL()) navEvent.preventDefault();
+  });
+  win.webContents.on('will-redirect', (navEvent, url) => {
     if (url !== win.webContents.getURL()) navEvent.preventDefault();
   });
   win.webContents.on('did-fail-load', (_event, code, desc) => {

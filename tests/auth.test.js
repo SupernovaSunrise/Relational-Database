@@ -176,6 +176,28 @@ describe('registerHandler validation order', () => {
     expect(result.ok).toBe(true);
     expect(db.getUserByUsername('padded')).not.toBeNull();
   });
+
+  test('registration failures block the sender after five attempts', () => {
+    auth.registerHandler(fakeEvent(50), { username: 'owner', password: 'password1' });
+    auth.setSession({ id: 1, username: 'owner', isAdmin: 1 });
+    for (let i = 0; i < 5; i++) {
+      const res = auth.registerHandler(fakeEvent(50), { username: 'owner', password: 'password2' });
+      expect(res.ok).toBe(false);
+    }
+    const blocked = auth.registerHandler(fakeEvent(50), { username: 'newname', password: 'password3' });
+    expect(blocked.ok).toBe(false);
+    expect(blocked.error).toBe('Too many failed registration attempts. Please wait a few minutes and try again.');
+  });
+
+  test('a different sender is not blocked by another sender failing registrations', () => {
+    auth.registerHandler(fakeEvent(51), { username: 'owner', password: 'password1' });
+    auth.setSession({ id: 1, username: 'owner', isAdmin: 1 });
+    for (let i = 0; i < 5; i++) {
+      auth.registerHandler(fakeEvent(51), { username: 'owner', password: 'password2' });
+    }
+    const result = auth.registerHandler(fakeEvent(52), { username: 'othername', password: 'password3' });
+    expect(result.ok).toBe(true);
+  });
 });
 
 describe('loginHandler and the rate limiter', () => {
@@ -183,10 +205,10 @@ describe('loginHandler and the rate limiter', () => {
 
   beforeEach(() => {
     auth.clearSession();
-    auth.clearLoginFailures(7);
-    auth.clearLoginFailures(8);
-    auth.clearLoginFailures(9);
-    auth.clearLoginFailures(10);
+    auth.clearLoginFailures('7:alice');
+    auth.clearLoginFailures('8:alice');
+    auth.clearLoginFailures('9:alice');
+    auth.clearLoginFailures('10:alice');
     temp = initTempDb();
     auth.registerHandler(fakeEvent(1), { username: 'alice', password: 'password1' });
     auth.clearSession();
@@ -209,14 +231,14 @@ describe('loginHandler and the rate limiter', () => {
     expect(result.ok).toBe(false);
     expect(result.error).toBe('Invalid username or password.');
     expect(auth.getSession()).toBeNull();
-    expect(auth.isLoginBlocked(7)).toBe(false);
+    expect(auth.isLoginBlocked('7:alice')).toBe(false);
   });
 
   test('five failed attempts block the sender even with the correct password', () => {
     for (let i = 0; i < 5; i++) {
       auth.loginHandler(fakeEvent(7), { username: 'alice', password: 'wrongpass' });
     }
-    expect(auth.isLoginBlocked(7)).toBe(true);
+    expect(auth.isLoginBlocked('7:alice')).toBe(true);
     const blocked = auth.loginHandler(fakeEvent(7), { username: 'alice', password: 'password1' });
     expect(blocked.ok).toBe(false);
     expect(blocked.blocked).toBe(true);
@@ -240,7 +262,7 @@ describe('loginHandler and the rate limiter', () => {
     for (let i = 0; i < 5; i++) {
       auth.loginHandler(fakeEvent(9), { username: 'alice', password: 'wrongpass' });
     }
-    expect(auth.isLoginBlocked(9)).toBe(true);
+    expect(auth.isLoginBlocked('9:alice')).toBe(true);
   });
 
   test('failures expire after the five-minute window', () => {
@@ -249,9 +271,9 @@ describe('loginHandler and the rate limiter', () => {
       for (let i = 0; i < 5; i++) {
         auth.loginHandler(fakeEvent(10), { username: 'alice', password: 'wrongpass' });
       }
-      expect(auth.isLoginBlocked(10)).toBe(true);
+      expect(auth.isLoginBlocked('10:alice')).toBe(true);
       jest.advanceTimersByTime(auth.LOGIN_FAILED_PERIOD * 1000 + 1000);
-      expect(auth.isLoginBlocked(10)).toBe(false);
+      expect(auth.isLoginBlocked('10:alice')).toBe(false);
       const result = auth.loginHandler(fakeEvent(10), { username: 'alice', password: 'password1' });
       expect(result.ok).toBe(true);
     } finally {

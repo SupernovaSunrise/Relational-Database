@@ -217,6 +217,9 @@ function startHandler(event, payload) {
   win.webContents.on('will-navigate', (navEvent, url) => {
     if (url !== win.webContents.getURL()) navEvent.preventDefault();
   });
+  win.webContents.on('will-redirect', (navEvent, url) => {
+    if (url !== win.webContents.getURL()) navEvent.preventDefault();
+  });
   win.webContents.on('render-process-gone', (_e, details) => {
     db.log('error', `signing renderer gone: ${details && details.reason ? details.reason : 'unknown'}`);
     if (active === session) active = null;

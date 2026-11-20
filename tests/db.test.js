@@ -307,55 +307,93 @@ describe('migrateLegacyDbIfNeeded', () => {
   test('copies a legacy database into an absent target', () => {
     const dir = makeTempDir();
     const target = path.join(dir, 'database.db');
-    const legacyBytes = Buffer.from('legacy database content');
-    fs.statSync.mockImplementation((p) => {
-      if (p === repoRootDb) return { isFile: () => true };
-      return realStatSync(p);
-    });
-    fs.copyFileSync.mockImplementation((src, dest) => {
-      expect(src).toBe(repoRootDb);
-      fs.writeFileSync(dest, legacyBytes);
-    });
-    expect(db.migrateLegacyDbIfNeeded(target)).toBe(true);
-    expect(fs.readFileSync(target, 'utf8')).toBe('legacy database content');
-    cleanupDir(dir);
+    createLegacySchemaDb(repoRootDb);
+    try {
+      expect(db.migrateLegacyDbIfNeeded(target)).toBe(true);
+      const conn = openConn(target);
+      try {
+        expect(tableNames(conn)).toContain('users');
+        expect(tableNames(conn)).toContain('customers');
+        expect(tableNames(conn)).toContain('loans');
+        expect(conn.prepare("SELECT username FROM users WHERE username = 'legacyuser'").get().username).toBe('legacyuser');
+      } finally {
+        conn.close();
+      }
+    } finally {
+      fs.rmSync(repoRootDb, { force: true });
+      cleanupDir(dir);
+    }
   });
 
   test('copies -wal and -shm sidecars to preserve newest rows', () => {
     const dir = makeTempDir();
     const target = path.join(dir, 'database.db');
-    fs.statSync.mockImplementation((p) => {
-      if (p === repoRootDb || p === `${repoRootDb}-wal` || p === `${repoRootDb}-shm`) return { isFile: () => true };
-      return realStatSync(p);
-    });
-    const existsSyncSpy = jest.spyOn(fs, 'existsSync').mockImplementation((p) => {
-      if (p === `${repoRootDb}-wal` || p === `${repoRootDb}-shm`) return true;
-      return realExistsSync(p);
-    });
-    fs.copyFileSync.mockImplementation((src, dest) => {
-      fs.writeFileSync(dest, `copy of ${path.basename(src)}`);
-    });
-    expect(db.migrateLegacyDbIfNeeded(target)).toBe(true);
-    expect(fs.readFileSync(`${target}-wal`, 'utf8')).toBe('copy of database.db-wal');
-    expect(fs.readFileSync(`${target}-shm`, 'utf8')).toBe('copy of database.db-shm');
-    existsSyncSpy.mockRestore();
-    cleanupDir(dir);
+    createLegacySchemaDb(repoRootDb);
+    fs.writeFileSync(`${repoRootDb}-wal`, 'wal sidecar bytes');
+    fs.writeFileSync(`${repoRootDb}-shm`, 'shm sidecar bytes');
+    try {
+      expect(db.migrateLegacyDbIfNeeded(target)).toBe(true);
+      expect(fs.readFileSync(`${target}-wal`, 'utf8')).toBe('wal sidecar bytes');
+      expect(fs.readFileSync(`${target}-shm`, 'utf8')).toBe('shm sidecar bytes');
+      const conn = openConn(target);
+      try {
+        expect(conn.prepare("SELECT username FROM users WHERE username = 'legacyuser'").get().username).toBe('legacyuser');
+      } finally {
+        conn.close();
+      }
+    } finally {
+      cleanupDir(dir);
+      fs.rmSync(repoRootDb, { force: true });
+      fs.rmSync(`${repoRootDb}-wal`, { force: true });
+      fs.rmSync(`${repoRootDb}-shm`, { force: true });
+    }
   });
 
   test('creates the parent directory for the target when copying', () => {
     const dir = makeTempDir();
     const target = path.join(dir, 'a', 'b', 'database.db');
-    fs.statSync.mockImplementation((p) => {
-      if (p === repoRootDb) return { isFile: () => true };
-      return realStatSync(p);
-    });
-    fs.copyFileSync.mockImplementation((src, dest) => {
-      fs.writeFileSync(dest, 'x');
-    });
-    expect(db.migrateLegacyDbIfNeeded(target)).toBe(true);
-    expect(fs.existsSync(path.join(dir, 'a', 'b'))).toBe(true);
-    expect(fs.readFileSync(target, 'utf8')).toBe('x');
-    cleanupDir(dir);
+    createLegacySchemaDb(repoRootDb);
+    try {
+      expect(db.migrateLegacyDbIfNeeded(target)).toBe(true);
+      expect(fs.existsSync(path.join(dir, 'a', 'b'))).toBe(true);
+      const conn = openConn(target);
+      try {
+        expect(tableNames(conn)).toContain('users');
+      } finally {
+        conn.close();
+      }
+    } finally {
+      cleanupDir(dir);
+      fs.rmSync(repoRootDb, { force: true });
+    }
+  });
+
+  test('returns false and does not copy when the legacy database is corrupt', () => {
+    const dir = makeTempDir();
+    const target = path.join(dir, 'database.db');
+    fs.writeFileSync(repoRootDb, 'this is not a sqlite database');
+    try {
+      expect(db.migrateLegacyDbIfNeeded(target)).toBe(false);
+      expect(fs.existsSync(target)).toBe(false);
+    } finally {
+      fs.rmSync(repoRootDb, { force: true });
+      cleanupDir(dir);
+    }
+  });
+
+  test('returns false when the legacy database lacks required tables', () => {
+    const dir = makeTempDir();
+    const target = path.join(dir, 'database.db');
+    const conn = new DatabaseSync(repoRootDb);
+    conn.exec('CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT)');
+    conn.close();
+    try {
+      expect(db.migrateLegacyDbIfNeeded(target)).toBe(false);
+      expect(fs.existsSync(target)).toBe(false);
+    } finally {
+      fs.rmSync(repoRootDb, { force: true });
+      cleanupDir(dir);
+    }
   });
 });
 

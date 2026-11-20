@@ -138,7 +138,7 @@
               '<td>' + esc(item.item_name) + '</td>' +
               '<td>' + esc(item.customer_zip_code || '') + '</td>' +
               '<td class="col-actions">' +
-                (isAdmin ? '<button type="button" class="btn btn-danger" data-action="delete-checkout" data-id="' + item.id + '">Delete</button>' : '') +
+                (isAdmin ? '<button type="button" class="btn btn-danger" data-action="delete-checkout" data-id="' + esc(item.id) + '">Delete</button>' : '') +
               '</td>' +
             '</tr>';
           } else {
@@ -148,7 +148,7 @@
               '<td>' + esc(item.item_name) + '</td>' +
               '<td>' + (item.sale_price ? '$' + esc(item.sale_price) : '') + '</td>' +
               '<td class="col-actions">' +
-                (isAdmin ? '<button type="button" class="btn btn-danger" data-action="delete-item-sale" data-id="' + item.id + '">Delete</button>' : '') +
+                (isAdmin ? '<button type="button" class="btn btn-danger" data-action="delete-item-sale" data-id="' + esc(item.id) + '">Delete</button>' : '') +
               '</td>' +
             '</tr>';
           }
